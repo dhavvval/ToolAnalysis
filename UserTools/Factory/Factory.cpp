@@ -200,5 +200,6 @@ if (tool=="ChargeIsotropy") ret=new ChargeIsotropy;
 if (tool=="CCMCCorrection") ret=new CCMCCorrection;
 if (tool=="LoadNUISANCEEvent") ret=new LoadNUISANCEEvent;
 if (tool=="CCMCRecoEventLoader") ret=new CCMCRecoEventLoader;
+if (tool=="DummyTriggerHitsOverlay") ret=new DummyTriggerHitsOverlay;
 return ret;
 }

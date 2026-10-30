@@ -208,3 +208,4 @@
 #include "CCMCCorrection.h"
 #include "LoadNUISANCEEvent.h"
 #include "CCMCRecoEventLoader.h"
+#include "DummyTriggerHitsOverlay.h"
