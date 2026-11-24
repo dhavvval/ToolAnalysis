@@ -85,7 +85,7 @@ bool DummyTriggerHitsOverlay::LoadTriggers(){
   t->SetBranchAddress("hitPE", &hpe);
   t->SetBranchAddress("hitChankey", &hck);
 
-  // as `ambe data randoms`: triggers with tank data only, one per eventTimeTank
+  // triggers with tank data only, one per eventTimeTank
   std::set<uint64_t> seen;
   long nentries = t->GetEntries();
   fTrigFirstHit.push_back(0);

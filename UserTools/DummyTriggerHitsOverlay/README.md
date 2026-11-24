@@ -13,9 +13,9 @@ LoadWCSim -> PMTWaveformSim -> PhaseIIADCHitFinder (MCWaveforms 1, BuildWaveform
 
 ## Input
 
-`OverlayFile` is a BeamClusterAnalysis ntuple (tree `Event`) of a dummy-trigger run, e.g. `BeamCluster_6256.root` (LAPPD off) or `BeamCluster_6254.root` (LAPPD on). The tool reads `eventTimeTank`, `hitT`, `hitPE` and `hitChankey`, which hold every tank hit of the trigger window.
+`OverlayFile` is a BeamClusterAnalysis ntuple (tree `Event`) of a dummy-trigger run, e.g. `BeamCluster_6256.root`. The tool reads `eventTimeTank`, `hitT`, `hitPE` and `hitChankey`, which hold every tank hit of the trigger window.
 
-As in `ambe data randoms`, only triggers with tank data are used (`eventTimeTank` != 0), one per `eventTimeTank`.
+Only triggers with tank data are used (`eventTimeTank` != 0), one per `eventTimeTank`.
 
 ## What is added
 
@@ -39,11 +39,13 @@ MC hit times start at the primary vertex (t = 0 is the neutron emission). A data
 
 `TimeOffset` must match the clock the MC hits are in:
 - MC in its own clock (PMTWaveformSim `TimeShift 0`): `TimeOffset -1074` puts the dummy-window hits where they sit relative to the emission in a real AmBe trigger.
-- MC moved to the data clock (PMTWaveformSim `TimeShift 1074`): `TimeOffset 0`. ClusterFinder's end-of-window cut and the time-merge threshold then act at the same window times as in data. This is the AmBe production setting (grid_wcsim `--chain wf_dtho`).
+- MC moved to the data clock (PMTWaveformSim `TimeShift 1074`): `TimeOffset 0`. ClusterFinder's end-of-window cut and the time-merge threshold then act at the same window times as in data. This is the setting used for the AmBe MC production.
 
 The value depends on the trigger and DAQ settings of the data and on the MC time convention, so measure it again for other triggers (beam, cosmic, LED/laser) or other MC set-ups.
 
 ## Configuration
+
+An example is `configfiles/PMTWaveformSim/DummyTriggerHitsOverlayConfig`. Its line in that toolchain's `ToolsConfig` is commented out, because the tool needs an overlay ntuple and `PhaseIIADCHitFinder` with `BuildWaveformMCHits 1`.
 
 ```
 verbosity 1
