@@ -1,0 +1,6 @@
+verbosity 1
+OverlayFile ./BeamCluster_6256.root # BeamClusterAnalysis ntuple of a dummy-trigger run
+TreeName Event
+HitStore WaveformMCHits # only WaveformMCHits is supported (PhaseIIADCHitFinder BuildWaveformMCHits 1, ClusterFinder HitStore WaveformMCHits)
+Seed 0 # trigger pick = hash(Seed, WCSim file name, WCSim entry)
+TimeOffset -1074 # ns added to the data hit times: -1074 with PMTWaveformSim TimeShift 0, 0 with TimeShift 1074
