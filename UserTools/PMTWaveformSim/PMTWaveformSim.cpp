@@ -102,6 +102,8 @@ bool PMTWaveformSim::Execute()
   // The container for the data that we'll put into the ANNIEEvent
   std::map<unsigned long, std::vector<Waveform<uint16_t>> > RawADCDataMC;
   std::map<unsigned long, std::vector<CalibratedADCWaveform<double>> > CalADCDataMC;
+  // main-peak time [ns] of each MCHit's simulated pulse, aligned with MCHits; -1 if not simulated
+  std::map<unsigned long, std::vector<double>> MCHitPeakTimes;
 
 
   // If MCHits is empty (load_status == 2), create one minimal baseline waveform so that the hit finder doesn't freak out
@@ -151,7 +153,10 @@ bool PMTWaveformSim::Execute()
     // samples from hits that are close in time will be added together
     // key is hit time in clock ticks, value is amplitude
     std::map<uint16_t, uint16_t> sample_map;
-    for (const auto& mcHit : mcHits) {// Loop through each MCHit in the vector
+    std::vector<double>& peakTimes = MCHitPeakTimes[PMTID];
+    peakTimes.assign(mcHits.size(), -1.);
+    for (size_t i_hit = 0; i_hit < mcHits.size(); ++i_hit) {// Loop through each MCHit in the vector
+      const MCHit& mcHit = mcHits[i_hit];
 
       // skip negative hit times, what does that even mean if we're not using the smeared digit time?
       // skip hit times past 70 us since that's our longest readout
@@ -201,6 +206,8 @@ bool PMTWaveformSim::Execute()
 
       // Randomly Sample the PMT parameters for each MCHit
       SampleFitParameters(PMTID);
+      // CustomLogNormalPulse peaks at x = p1, with x = tick time + T0Offset - t0
+      peakTimes[i_hit] = hit_t0 + fP1 - fT0Offset*NS_PER_ADC_SAMPLE;
 
       // loop over clock ticks      
       for (uint16_t clocktick = start_clocktick; clocktick <= end_clocktick; clocktick += 1) {
@@ -242,6 +249,7 @@ bool PMTWaveformSim::Execute()
   // Publish the waveforms to the ANNIEEvent store if we have them
   m_data->Stores.at("ANNIEEvent")->Set("RawADCDataMC",      RawADCDataMC);
   m_data->Stores.at("ANNIEEvent")->Set("CalibratedADCData", CalADCDataMC); 
+  m_data->Stores.at("ANNIEEvent")->Set("PMTWaveformSimHitPeakTime", MCHitPeakTimes);
   
   if (fDebug) 
     FillDebugGraphs(RawADCDataMC);

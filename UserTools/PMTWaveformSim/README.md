@@ -14,6 +14,9 @@ Details on the fits used can be found here: https://github.com/S81D/PMTPulseFit
 **CalibratedADCData** `std::map<unsigned long, std::vector<CalibratedADCWaveform<double>> >`
 * The "calibrated" simulated waveforms. The baseline and sigma are the true, randomly-generated values. The key is PMT channel number, then inner vector should always have size == 1
 
+**PMTWaveformSimHitPeakTime** `std::map<unsigned long, std::vector<double>>`
+* Time [ns] of the main peak of each MC hit's simulated pulse, aligned with `MCHits` (-1 if the hit was not simulated). Used by `PhaseIIADCHitFinder` with `BuildWaveformMCHits 1`
+
 
 ## Configuration
 
