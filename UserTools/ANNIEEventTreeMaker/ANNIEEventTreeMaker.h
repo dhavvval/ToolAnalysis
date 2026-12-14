@@ -52,6 +52,8 @@ public:
     void LoadRWMBRFBESInfo();
 
     void LoadAllTankHits();
+    void LoadDirectParentIDsMCHits();
+    std::vector<int> DirectParentTrackIDs(const MCHit &hit, std::vector<MCParticle> &particles, int &start_index);
     void LoadSiPMHits();
 
     void LoadLAPPDInfo();
@@ -121,6 +123,10 @@ private:
     bool LAPPD_PPS_fill = 1;
     bool LAPPD_Waveform_fill = 1;
     bool LAPPD_MC_fill = 0;
+    std::string MCHitStore = "MCHits"; // MC hit store behind hitT/hitPE and the truth branches: MCHits or WaveformMCHits
+    bool DirectParent_MCHit_fill = 0;
+    bool MCHitLineage_fill = 0;
+    bool WaveformTruth_fill = 0;
 
     // What reco information will be filled
     bool MCTruth_fill = 0; // Output the MC truth information
@@ -216,6 +222,43 @@ private:
     std::vector<int> fHitChankey;
     std::vector<int> fHitChankeyMC;
     std::vector<int> fHitPMTType;
+
+    // DirectParent_MCHit_fill: one entry per MC hit, keyed by PMT and hit time (codes in the README)
+    std::vector<unsigned long> fDirectParent_PMTID;
+    std::vector<double> fDirectParent_HitTime;
+    std::vector<std::vector<int>> fDirectParent_TrackIDs;
+    std::vector<std::vector<int>> fDirectParent_PDGs;
+    std::vector<int> fDirectParent_NeutronAncestorTrackID;
+    std::vector<int> fDirectParent_NeutronAncestorPDG;
+    std::vector<int> fDirectParent_NeutronAncestorClass;
+    std::vector<int> fDirectParent_NeutronParentTrackID;
+    std::vector<int> fDirectParent_NeutronParentPDG;
+    std::vector<int> fDirectParent_IsDarknoise;
+    std::vector<int> fDirectParent_ImmediateAncestorTrackID;
+    std::vector<int> fDirectParent_ImmediateAncestorPDG;
+    std::vector<int> fDirectParent_ImmediateAncestorClass;
+    std::vector<int> fDirectParent_RootAncestorTrackID;
+    std::vector<int> fDirectParent_RootAncestorPDG;
+    std::vector<int> fDirectParent_LineagePDG;     // all hits' lineages, nearest ancestor first, one after another
+    std::vector<int> fDirectParent_LineageTrackID;
+    std::vector<int> fDirectParent_LineageDepth;   // number of lineage entries of each hit
+    std::vector<int> fDirectParent_LineageStatus;
+
+    // MCHitLineage_fill: the same lineage, aligned with hitT
+    std::vector<int> fHitLineagePDG;
+    std::vector<int> fHitLineageTrackID;
+    std::vector<int> fHitLineageDepth;
+    std::vector<int> fHitLineageStatus;
+    std::vector<int> fHitIsDarknoise;
+
+    // WaveformTruth_fill: true charge behind each waveform hit (aligned with hitT), and the event's true MCHits
+    std::vector<double> fHitTruePE;
+    std::vector<int> fHitNTrueMCHits;
+    int fTrueMCHitN = 0;
+    double fTrueMCHitPE = 0;
+    int fTrueMCHitNInNoPulse = 0;
+    double fTrueMCHitPEInNoPulse = 0;
+    int fTrueMCHitNNotSimulated = 0;
 
     // SiPMPulseInfo_fill
     int fSiPM1NPulses;

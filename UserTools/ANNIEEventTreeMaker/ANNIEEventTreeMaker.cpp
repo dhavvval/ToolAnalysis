@@ -1,4 +1,15 @@
 #include "ANNIEEventTreeMaker.h"
+#include <algorithm>
+
+// the particle and its ancestors, nearest first
+static std::vector<int> LineageOf(int index, std::vector<MCParticle> &particles, int &status)
+{
+  MCParticle::LineageStatus st;
+  std::vector<int> lineage{index};
+  for (int i : particles.at(index).GetAncestors(particles, st)) lineage.push_back(i);
+  status = static_cast<int>(st);
+  return lineage;
+}
 
 ANNIEEventTreeMaker::ANNIEEventTreeMaker() : Tool() {}
 
@@ -46,6 +57,14 @@ bool ANNIEEventTreeMaker::Initialise(std::string configfile, DataModel &data)
   m_variables.Get("LAPPD_PPS_fill", LAPPD_PPS_fill);
   m_variables.Get("LAPPD_Waveform_fill", LAPPD_Waveform_fill);
   m_variables.Get("LAPPD_MC_fill", LAPPD_MC_fill);
+  m_variables.Get("MCHitStore", MCHitStore);
+  m_variables.Get("DirectParent_MCHit_fill", DirectParent_MCHit_fill);
+  m_variables.Get("MCHitLineage_fill", MCHitLineage_fill);
+  m_variables.Get("WaveformTruth_fill", WaveformTruth_fill);
+  if (WaveformTruth_fill && MCHitStore != "WaveformMCHits") {
+    Log("ANNIEEventTreeMaker: WaveformTruth_fill needs MCHitStore WaveformMCHits. Aborting!", v_error, ANNIEEventTreeMakerVerbosity);
+    return false;
+  }
 
   std::string output_filename = "ANNIEEventTree.root";
   m_variables.Get("OutputFile", output_filename);
@@ -183,6 +202,49 @@ bool ANNIEEventTreeMaker::Initialise(std::string configfile, DataModel &data)
     fANNIETree->Branch("hitChankey", &fHitChankey);
     fANNIETree->Branch("hitChankeyMC", &fHitChankeyMC);
     fANNIETree->Branch("hitPMTType", &fHitPMTType);
+  }
+
+  if (DirectParent_MCHit_fill)
+  {
+    fANNIETree->Branch("DirectParent_PMTID", &fDirectParent_PMTID);
+    fANNIETree->Branch("DirectParent_HitTime", &fDirectParent_HitTime);
+    fANNIETree->Branch("DirectParent_TrackIDs", &fDirectParent_TrackIDs);
+    fANNIETree->Branch("DirectParent_PDGs", &fDirectParent_PDGs);
+    fANNIETree->Branch("DirectParent_NeutronAncestorTrackID", &fDirectParent_NeutronAncestorTrackID);
+    fANNIETree->Branch("DirectParent_NeutronAncestorPDG", &fDirectParent_NeutronAncestorPDG);
+    fANNIETree->Branch("DirectParent_NeutronAncestorClass", &fDirectParent_NeutronAncestorClass);
+    fANNIETree->Branch("DirectParent_NeutronParentTrackID", &fDirectParent_NeutronParentTrackID);
+    fANNIETree->Branch("DirectParent_NeutronParentPDG", &fDirectParent_NeutronParentPDG);
+    fANNIETree->Branch("DirectParent_IsDarknoise", &fDirectParent_IsDarknoise);
+    fANNIETree->Branch("DirectParent_ImmediateAncestorTrackID", &fDirectParent_ImmediateAncestorTrackID);
+    fANNIETree->Branch("DirectParent_ImmediateAncestorPDG", &fDirectParent_ImmediateAncestorPDG);
+    fANNIETree->Branch("DirectParent_ImmediateAncestorClass", &fDirectParent_ImmediateAncestorClass);
+    fANNIETree->Branch("DirectParent_RootAncestorTrackID", &fDirectParent_RootAncestorTrackID);
+    fANNIETree->Branch("DirectParent_RootAncestorPDG", &fDirectParent_RootAncestorPDG);
+    fANNIETree->Branch("DirectParent_LineagePDG", &fDirectParent_LineagePDG);
+    fANNIETree->Branch("DirectParent_LineageTrackID", &fDirectParent_LineageTrackID);
+    fANNIETree->Branch("DirectParent_LineageDepth", &fDirectParent_LineageDepth);
+    fANNIETree->Branch("DirectParent_LineageStatus", &fDirectParent_LineageStatus);
+  }
+
+  if (MCHitLineage_fill)
+  {
+    fANNIETree->Branch("hitLineagePDG", &fHitLineagePDG);
+    fANNIETree->Branch("hitLineageTrackID", &fHitLineageTrackID);
+    fANNIETree->Branch("hitLineageDepth", &fHitLineageDepth);
+    fANNIETree->Branch("hitLineageStatus", &fHitLineageStatus);
+    fANNIETree->Branch("hitIsDarknoise", &fHitIsDarknoise);
+  }
+
+  if (WaveformTruth_fill)
+  {
+    fANNIETree->Branch("hitTruePE", &fHitTruePE);
+    fANNIETree->Branch("hitNTrueMCHits", &fHitNTrueMCHits);
+    fANNIETree->Branch("trueMCHitN", &fTrueMCHitN, "trueMCHitN/I");
+    fANNIETree->Branch("trueMCHitPE", &fTrueMCHitPE, "trueMCHitPE/D");
+    fANNIETree->Branch("trueMCHitNInNoPulse", &fTrueMCHitNInNoPulse, "trueMCHitNInNoPulse/I");
+    fANNIETree->Branch("trueMCHitPEInNoPulse", &fTrueMCHitPEInNoPulse, "trueMCHitPEInNoPulse/D");
+    fANNIETree->Branch("trueMCHitNNotSimulated", &fTrueMCHitNNotSimulated, "trueMCHitNNotSimulated/I");
   }
 
   if (SiPMPulseInfo_fill)
@@ -618,6 +680,10 @@ bool ANNIEEventTreeMaker::Execute()
     // this will fill all hits in this event
     LoadAllTankHits();
   }
+  if (DirectParent_MCHit_fill)
+  {
+    LoadDirectParentIDsMCHits();
+  }
   if (SiPMPulseInfo_fill)
   {
     LoadSiPMHits();
@@ -788,6 +854,37 @@ void ANNIEEventTreeMaker::ResetVariables()
   fHitChankey.clear();
   fHitChankeyMC.clear();
   fHitPMTType.clear();
+  fDirectParent_PMTID.clear();
+  fDirectParent_HitTime.clear();
+  fDirectParent_TrackIDs.clear();
+  fDirectParent_PDGs.clear();
+  fDirectParent_NeutronAncestorTrackID.clear();
+  fDirectParent_NeutronAncestorPDG.clear();
+  fDirectParent_NeutronAncestorClass.clear();
+  fDirectParent_NeutronParentTrackID.clear();
+  fDirectParent_NeutronParentPDG.clear();
+  fDirectParent_IsDarknoise.clear();
+  fDirectParent_ImmediateAncestorTrackID.clear();
+  fDirectParent_ImmediateAncestorPDG.clear();
+  fDirectParent_ImmediateAncestorClass.clear();
+  fDirectParent_RootAncestorTrackID.clear();
+  fDirectParent_RootAncestorPDG.clear();
+  fDirectParent_LineagePDG.clear();
+  fDirectParent_LineageTrackID.clear();
+  fDirectParent_LineageDepth.clear();
+  fDirectParent_LineageStatus.clear();
+  fHitLineagePDG.clear();
+  fHitLineageTrackID.clear();
+  fHitLineageDepth.clear();
+  fHitLineageStatus.clear();
+  fHitIsDarknoise.clear();
+  fHitTruePE.clear();
+  fHitNTrueMCHits.clear();
+  fTrueMCHitN = 0;
+  fTrueMCHitPE = 0;
+  fTrueMCHitNInNoPulse = 0;
+  fTrueMCHitPEInNoPulse = 0;
+  fTrueMCHitNNotSimulated = 0;
 
   // SiPMPulse Info
   fSiPM1NPulses = 0;
@@ -1325,11 +1422,38 @@ void ANNIEEventTreeMaker::LoadAllTankHits()
   if (isData)
     got_hits = m_data->Stores["ANNIEEvent"]->Get("Hits", Hits);
   else
-    got_hits = m_data->Stores["ANNIEEvent"]->Get("MCHits", MCHits);
+    got_hits = m_data->Stores["ANNIEEvent"]->Get(MCHitStore, MCHits);
   if (!got_hits)
   {
     std::cout << "No Hits store in ANNIEEvent. Continuing to build tree " << std::endl;
     return;
+  }
+
+  std::vector<MCParticle> *truthParticles = nullptr;
+  bool got_lineage = !isData && MCHitLineage_fill
+      && m_data->Stores["ANNIEEvent"]->Get("MCParticles", truthParticles);
+
+  std::map<unsigned long, std::vector<double>> wfTrueCharge;
+  std::map<unsigned long, std::vector<std::vector<std::pair<int, double>>>> wfMembers;
+  std::map<unsigned long, std::vector<int>> mchitToWfHit;
+  std::map<unsigned long, std::vector<MCHit>> *trueMCHits = nullptr;
+  bool got_wfTruth = !isData && WaveformTruth_fill
+      && m_data->Stores["ANNIEEvent"]->Get("WaveformMCHitTrueCharge", wfTrueCharge)
+      && m_data->Stores["ANNIEEvent"]->Get("WaveformMCHitMembers", wfMembers)
+      && m_data->Stores["ANNIEEvent"]->Get("MCHitToWaveformHit", mchitToWfHit)
+      && m_data->Stores["ANNIEEvent"]->Get("MCHits", trueMCHits);
+  if (got_wfTruth) {
+    for (auto const &tpair : *trueMCHits) {
+      auto aIt = mchitToWfHit.find(tpair.first);
+      if (aIt == mchitToWfHit.end()) continue;
+      for (size_t i = 0; i < tpair.second.size() && i < aIt->second.size(); ++i) {
+        int a = aIt->second[i];
+        if (a == -2) { fTrueMCHitNNotSimulated++; continue; }
+        fTrueMCHitN++;
+        fTrueMCHitPE += tpair.second[i].GetCharge();
+        if (a == -1) { fTrueMCHitNInNoPulse++; fTrueMCHitPEInNoPulse += tpair.second[i].GetCharge(); }
+      }
+    }
   }
 
   Position detector_center = geom->GetTankCentre();
@@ -1401,8 +1525,40 @@ void ANNIEEventTreeMaker::LoadAllTankHits()
       {
         std::vector<MCHit> ThisPMTHits = it_tank_mc->second;
         fNHits += ThisPMTHits.size();
-        for (MCHit &ahit : ThisPMTHits)
+        for (size_t i_hit = 0; i_hit < ThisPMTHits.size(); i_hit++)
         {
+          MCHit &ahit = ThisPMTHits[i_hit];
+          if (MCHitLineage_fill) {
+            int depth = 0, status = -9999, noise = -9999;
+            if (got_lineage) {
+              int start = -3;
+              std::vector<int> ids = DirectParentTrackIDs(ahit, *truthParticles, start);
+              noise = (!ids.empty() && start == -1) ? 1 : 0;
+              status = 0;
+              if (start >= 0) {
+                for (int i : LineageOf(start, *truthParticles, status)) {
+                  fHitLineageTrackID.push_back(truthParticles->at(i).GetParticleID());
+                  fHitLineagePDG.push_back(truthParticles->at(i).GetPdgCode());
+                  depth++;
+                }
+              }
+              if (noise) status = -5;
+              else if (depth == 0) status = 0;
+            }
+            fHitLineageDepth.push_back(depth);
+            fHitLineageStatus.push_back(status);
+            fHitIsDarknoise.push_back(noise);
+          }
+          if (WaveformTruth_fill) {
+            double truePE = -9999.;
+            int nTrue = -9999;
+            if (got_wfTruth && wfTrueCharge.count(channel_key) && i_hit < wfTrueCharge.at(channel_key).size()) {
+              truePE = wfTrueCharge.at(channel_key)[i_hit];
+              nTrue = wfMembers.at(channel_key)[i_hit].size();
+            }
+            fHitTruePE.push_back(truePE);
+            fHitNTrueMCHits.push_back(nTrue);
+          }
           double hit_PE = ahit.GetCharge();
           double hit_charge = hit_PE * ChannelKeyToSPEMap.at(channel_key_data);
           fHitX.push_back((det_position.X() - tank_center_x));
@@ -1435,6 +1591,120 @@ void ANNIEEventTreeMaker::LoadAllTankHits()
     }
   }
   return;
+}
+
+// The hit's direct parents as track IDs (-1 dark noise, -2 not saved by WCSim), first non-noise parent first.
+// start_index: MCParticle index the ancestry walk starts from (-1 all dark noise, -2 not saved, -3 no parents).
+std::vector<int> ANNIEEventTreeMaker::DirectParentTrackIDs(const MCHit &hit, std::vector<MCParticle> &particles, int &start_index)
+{
+  std::vector<int> idx = *hit.GetDirectParents();
+  auto first = std::find_if(idx.begin(), idx.end(), [](int i) { return i != -1; });
+  if (first != idx.end()) std::rotate(idx.begin(), first, first + 1);
+  start_index = idx.empty() ? -3 : idx[0];
+  std::vector<int> ids;
+  for (int i : idx)
+    ids.push_back((i >= 0 && i < (int)particles.size()) ? particles.at(i).GetParticleID() : i);
+  return ids;
+}
+
+static int ClassifyBackgroundPDG(int pdg)
+{
+  switch (pdg) {
+    case 2112: return 1;
+    case 13: case -13: return 2;
+    case 211: case -211: return 3;
+    case 2212: return 4;
+    case 22: return 5;
+    case 321: case -321: case 311: case -311: return 6;
+    case 11: case -11: return 7;
+    case -5: return -5;
+    default: return 8;
+  }
+}
+
+void ANNIEEventTreeMaker::LoadDirectParentIDsMCHits()
+{
+  Log("ANNIEEventTreeMaker Tool: LoadDirectParentIDsMCHits", v_debug, ANNIEEventTreeMakerVerbosity);
+  std::map<unsigned long, std::vector<MCHit>> *mchits = nullptr;
+  std::vector<MCParticle> *particles = nullptr;
+  std::map<int, int> *trackIdToIndex = nullptr;
+  if (!m_data->Stores["ANNIEEvent"]->Get(MCHitStore, mchits)
+      || !m_data->Stores["ANNIEEvent"]->Get("MCParticles", particles)
+      || !m_data->Stores["ANNIEEvent"]->Get("TrackId_to_MCParticleIndex", trackIdToIndex)) {
+    Log("ANNIEEventTreeMaker Tool: no " + MCHitStore + ", MCParticles or TrackId_to_MCParticleIndex in ANNIEEvent. Continuing to build tree", v_warning, ANNIEEventTreeMakerVerbosity);
+    return;
+  }
+
+  // one entry per PMT and hit time
+  std::map<unsigned long, std::map<double, const MCHit*>> hits;
+  for (auto const &apair : *mchits)
+    for (MCHit const &hit : apair.second) hits[apair.first][hit.GetTime()] = &hit;
+
+  for (auto const &pmtPair : hits) {
+    for (auto const &timePair : pmtPair.second) {
+      int start = -3;
+      std::vector<int> ids = DirectParentTrackIDs(*timePair.second, *particles, start);
+      std::vector<int> pdgs;
+      for (int id : ids) {
+        auto it = trackIdToIndex->find(id);
+        pdgs.push_back(it != trackIdToIndex->end() ? particles->at(it->second).GetPdgCode() : -999);
+      }
+      bool darknoise = !ids.empty() && start == -1;
+
+      int nId = -5, nPdg = -5, nClass = -5, nParentId = -5, nParentPdg = -5;
+      int imId = -5, imPdg = -5, imClass = -5, rootId = -5, rootPdg = -5, status = -5;
+      std::vector<int> lineage;
+      if (darknoise) {
+        nClass = 0;
+        imClass = 0;
+      } else if (!ids.empty()) {
+        status = 0;
+        if (start >= 0) lineage = LineageOf(start, *particles, status);
+        int neutron = start < 0 ? -1 : (particles->at(start).GetPdgCode() == 2112 ? start : particles->at(start).GetNeutronAncestor(*particles));
+        if (neutron >= 0) {
+          nId = particles->at(neutron).GetParticleID();
+          nPdg = particles->at(neutron).GetPdgCode();
+          nClass = static_cast<int>(particles->at(start).GetNeutronAncestry(*particles));
+          nParentId = particles->at(neutron).GetDirectParentID();
+          int parent = particles->at(neutron).GetParentIndex();
+          nParentPdg = parent >= 0 ? particles->at(parent).GetPdgCode() : -5;
+        }
+        // nearest ancestor that is not an electron or positron (the last one if all are)
+        for (int i : lineage) {
+          imId = particles->at(i).GetParticleID();
+          imPdg = particles->at(i).GetPdgCode();
+          if (std::abs(imPdg) != 11) break;
+        }
+        imClass = ClassifyBackgroundPDG(imPdg);
+        if (!lineage.empty()) {
+          rootId = particles->at(lineage.back()).GetParticleID();
+          rootPdg = particles->at(lineage.back()).GetPdgCode();
+        } else status = 0;
+      }
+
+      fDirectParent_PMTID.push_back(pmtPair.first);
+      fDirectParent_HitTime.push_back(timePair.first);
+      fDirectParent_TrackIDs.push_back(ids);
+      fDirectParent_PDGs.push_back(pdgs);
+      fDirectParent_NeutronAncestorTrackID.push_back(nId);
+      fDirectParent_NeutronAncestorPDG.push_back(nPdg);
+      fDirectParent_NeutronAncestorClass.push_back(nClass);
+      fDirectParent_NeutronParentTrackID.push_back(nParentId);
+      fDirectParent_NeutronParentPDG.push_back(nParentPdg);
+      fDirectParent_IsDarknoise.push_back(darknoise ? 1 : 0);
+      fDirectParent_ImmediateAncestorTrackID.push_back(imId);
+      fDirectParent_ImmediateAncestorPDG.push_back(imPdg);
+      fDirectParent_ImmediateAncestorClass.push_back(imClass);
+      fDirectParent_RootAncestorTrackID.push_back(rootId);
+      fDirectParent_RootAncestorPDG.push_back(rootPdg);
+      for (int i : lineage) {
+        fDirectParent_LineageTrackID.push_back(particles->at(i).GetParticleID());
+        fDirectParent_LineagePDG.push_back(particles->at(i).GetPdgCode());
+      }
+      fDirectParent_LineageDepth.push_back(lineage.size());
+      fDirectParent_LineageStatus.push_back(status);
+    }
+  }
 }
 
 void ANNIEEventTreeMaker::LoadSiPMHits()
