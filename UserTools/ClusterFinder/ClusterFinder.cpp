@@ -19,6 +19,7 @@ bool ClusterFinder::Initialise(std::string configfile, DataModel &data){
   //----------------------------------------------------------------------------  
   
   m_variables.Get("HitStore",HitStoreName);
+  is_mc_store = (HitStoreName == "MCHits" || HitStoreName == "WaveformMCHits");
   m_variables.Get("OutputFile",outputfile);
   m_variables.Get("ClusterFindingWindow",ClusterFindingWindow); 
   m_variables.Get("AcqTimeWindow",AcqTimeWindow);
@@ -174,10 +175,10 @@ bool ClusterFinder::Execute(){
   //m_data->Stores["ANNIEEvent"]->Get("BeamStatus", BeamStatus);
   bool got_recoadc = m_data->Stores["ANNIEEvent"]->Get("RecoADCData",RecoADCHits);
 
-  if (HitStoreName == "MCHits"){
-    bool got_mchits = m_data->Stores["ANNIEEvent"]->Get("MCHits", MCHits);
+  if (is_mc_store){
+    bool got_mchits = m_data->Stores["ANNIEEvent"]->Get(HitStoreName, MCHits);
     if (!got_mchits){
-      std::cout << "No MCHits store in ANNIEEvent!" <<  std::endl;
+      std::cout << "No " << HitStoreName << " store in ANNIEEvent!" <<  std::endl;
       return false;
     }
   } else if (HitStoreName == "Hits"){
@@ -187,7 +188,7 @@ bool ClusterFinder::Execute(){
       return false;
     }
   } else {
-    std::cout << "Selected Hits store invalid.  Must be Hits or MCHits" << std::endl;
+    std::cout << "Selected Hits store invalid.  Must be Hits, MCHits or WaveformMCHits" << std::endl;
     return false;
   }
   // Also load hits from the Hits Store, if available
@@ -231,11 +232,16 @@ bool ClusterFinder::Execute(){
 	//Combine multiple MC hits to one pulse
         std::stable_sort(window_hits.begin(), window_hits.end(),
                          [](MCHit* a, MCHit* b) { return a->GetTime() < b->GetTime(); });
-        std::vector<std::vector<int>> datalike_parents;
-        std::vector<int> temp_parents;
+        std::vector<std::vector<int>> datalike_parents, datalike_directparents;
+        std::vector<int> datalike_darknoise;
+        std::vector<int> temp_parents, temp_directparents;
+        bool temp_darknoise = true;
         auto add_parents = [&](int i) {
           const std::vector<int>* pp = window_hits.at(i)->GetParents();
+          const std::vector<int>* dp = window_hits.at(i)->GetDirectParents();
           temp_parents.insert(temp_parents.end(), pp->begin(), pp->end());
+          temp_directparents.insert(temp_directparents.end(), dp->begin(), dp->end());
+          if (!window_hits.at(i)->GetIsDarknoise()) temp_darknoise = false;
         };
 	std::vector<double> temp_times;
 	double temp_charges = 0.0;
@@ -275,9 +281,13 @@ bool ClusterFinder::Execute(){
               datalike_hits.push_back(mid_time);
               datalike_hits_charge.push_back(temp_charges);
               datalike_parents.push_back(temp_parents);
+              datalike_directparents.push_back(temp_directparents);
+              datalike_darknoise.push_back(temp_darknoise);
               temp_times.clear();
               temp_charges = 0;
               temp_parents.clear();
+              temp_directparents.clear();
+              temp_darknoise = true;
               temp_times.push_back(hit1);
               temp_charges += h->GetCharge();
               add_parents(i_hit);
@@ -295,6 +305,8 @@ bool ClusterFinder::Execute(){
         datalike_hits.push_back(mid_time);
         datalike_hits_charge.push_back(temp_charges);
         datalike_parents.push_back(temp_parents);
+        datalike_directparents.push_back(temp_directparents);
+        datalike_darknoise.push_back(temp_darknoise);
 
         if (verbose > 0){
           std::cout << " " << std::endl;
@@ -321,13 +333,31 @@ bool ClusterFinder::Execute(){
         std::vector<MCHit> newMCHits;
         for (int i_hit=0; i_hit < (int) datalike_hits.size(); i_hit++){
           newMCHits.push_back(MCHit(chankey,datalike_hits.at(i_hit),datalike_hits_charge.at(i_hit),
-                                    datalike_parents.at(i_hit)));
+                                    datalike_parents.at(i_hit), datalike_directparents.at(i_hit)));
+          newMCHits.back().SetIsDarknoise(datalike_darknoise.at(i_hit));
         }
         ThisPMTHits.clear();
         MCHits->at(chankey) = newMCHits;
       }
     }
     m_data->Stores["ANNIEEvent"]->Set("MCHits",MCHits,true);
+  }
+
+  // Waveform hits are already pulses from PhaseIIADCHitFinder: no merging, and the store is left untouched
+  if(HitStoreName=="WaveformMCHits"){
+    for(std::pair<unsigned long, std::vector<MCHit>>&& apair : *MCHits){
+      unsigned long chankey = apair.first;
+      Detector* thistube = geom->ChannelToDetector(chankey);
+      int detectorkey = thistube->GetDetectorID();
+      if (ApplyDeadMask && thistube->GetStatus() == detectorstatus::OFF)
+        continue;
+      if (thistube->GetDetectorElement()=="Tank"){
+        PMT_ishit[detectorkey] = 1;
+        for (MCHit &ahit : apair.second){
+          if (ahit.GetTime() < end_of_window_time_cut*AcqTimeWindow) v_hittimes.push_back(ahit.GetTime());
+        }
+      }
+    }
   }
 
   if(HitStoreName=="Hits"){
@@ -357,7 +387,7 @@ bool ClusterFinder::Execute(){
   if (v_hittimes.size() == 0) {
     if (verbose > 1) cout << "No hits, event is skipped..." << endl;
       if (HitStoreName == "Hits") m_data->CStore.Set("ClusterMap",m_all_clusters);
-      else if (HitStoreName == "MCHits") m_data->CStore.Set("ClusterMapMC",m_all_clusters_MC);
+      else if (is_mc_store) m_data->CStore.Set("ClusterMapMC",m_all_clusters_MC);
       m_data->CStore.Set("ClusterMapDetkey",m_all_clusters_detkey);
       return true;
   }
@@ -398,7 +428,7 @@ bool ClusterFinder::Execute(){
     v_mini_hits.clear();
     for (double j_time = *it; j_time < *it + ClusterFindingWindow; j_time+=1){  // loops through times in the window and check if there's a hit at this time
       for(std::vector<double>::iterator it2 = v_hittimes_sorted.begin(); it2 != v_hittimes_sorted.end(); ++it2) {
-        if(HitStoreName=="MCHits"){
+        if(is_mc_store){
           if (static_cast<int>(j_time) == static_cast<int>(*it2)) {     // accept all hit times (some may be smeared to negative values)
             thiswindow_Nhits++;
             v_mini_hits.push_back(*it2);
@@ -500,7 +530,7 @@ bool ClusterFinder::Execute(){
           }
         }
       }
-    } else if (HitStoreName == "MCHits"){
+    } else if (is_mc_store){
       for(std::pair<unsigned long, std::vector<MCHit>>&& apair : *MCHits){
         unsigned long chankey = apair.first;
         Detector* thistube = geom->ChannelToDetector(chankey);
@@ -555,7 +585,7 @@ bool ClusterFinder::Execute(){
           }  
         }
       }
-    } else if (HitStoreName == "MCHits"){
+    } else if (is_mc_store){
       for(std::pair<unsigned long, std::vector<MCHit>>&& apair : *MCHits) {   
         unsigned long chankey = apair.first;
         Detector* thistube = geom->ChannelToDetector(chankey);
@@ -583,14 +613,14 @@ bool ClusterFinder::Execute(){
     int nmerged = 0;
     if (HitStoreName == "Hits")
       nmerged = ClusterTimeMerge::Merge(*m_all_clusters, *m_all_clusters_detkey, time_merge_window, time_merge_min_time);
-    else if (HitStoreName == "MCHits")
+    else if (is_mc_store)
       nmerged = ClusterTimeMerge::Merge(*m_all_clusters_MC, *m_all_clusters_detkey, time_merge_window, time_merge_min_time);
     Log("ClusterFinder: merged away " + std::to_string(nmerged) + " clusters", v_debug, verbose);
   }
 
   // Load the cluster map in a CStore for use by a subsequent tool
   if (HitStoreName == "Hits") m_data->CStore.Set("ClusterMap",m_all_clusters);
-  else if (HitStoreName == "MCHits") m_data->CStore.Set("ClusterMapMC",m_all_clusters_MC);
+  else if (is_mc_store) m_data->CStore.Set("ClusterMapMC",m_all_clusters_MC);
   m_data->CStore.Set("ClusterMapDetkey",m_all_clusters_detkey);
 
   //check whether PMT_ishit is filled correctly
