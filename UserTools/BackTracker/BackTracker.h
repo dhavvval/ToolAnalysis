@@ -36,6 +36,7 @@ class BackTracker: public Tool {
  private:
 
   // Things we need to pull out of the store
+  std::string fMCHitStoreName = "MCHits"; ///< MCHits, or WaveformMCHits when ClusterFinder clusters those
   std::map<unsigned long, std::vector<MCHit>> *fMCHitsMap = nullptr;          ///< All of the MCHits keyed by channel number
   std::map<double, std::vector<MCHit>>        *fClusterMapMC = nullptr;       ///< Clusters that we will be linking MCParticles to
   std::vector<MCParticle>                     *fMCParticles = nullptr;        ///< The true particles from the event

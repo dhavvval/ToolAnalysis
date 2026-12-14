@@ -25,4 +25,5 @@
 ## Configuration
 ```
 verbosity 1 # Verbosity level of the tool
+MCHitStore MCHits # MC hit store matched to the clusters: MCHits (default) or WaveformMCHits (when ClusterFinder uses HitStore WaveformMCHits)
 ```

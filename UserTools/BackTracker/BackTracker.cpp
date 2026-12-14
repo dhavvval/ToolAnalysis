@@ -26,6 +26,7 @@ bool BackTracker::Initialise(std::string configfile, DataModel &data){
     logmessage = "BackTracker::Initialize: \"verbosity\" not set in the config, defaulting to 0";
     Log(logmessage, v_error, verbosity);
   }
+  m_variables.Get("MCHitStore", fMCHitStoreName);
 
 
   // Set up the pointers we're going to save. No need to 
@@ -201,9 +202,9 @@ bool BackTracker::LoadFromStores()
     return false;
   }
     
-  bool goodMCHits = m_data->Stores.at("ANNIEEvent")->Get("MCHits", fMCHitsMap);
+  bool goodMCHits = m_data->Stores.at("ANNIEEvent")->Get(fMCHitStoreName, fMCHitsMap);
   if (!goodMCHits) {
-    std::cerr<<"BackTracker: no MCHits in the ANNIEEvent!"<<endl;
+    std::cerr<<"BackTracker: no "<<fMCHitStoreName<<" in the ANNIEEvent!"<<endl;
     return false;
   }
   
