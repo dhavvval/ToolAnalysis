@@ -9,6 +9,10 @@ fill_singleTrigger 0
 fillCleanEventsOnly 0
 
 TankHitInfo_fill 1
+MCHitStore MCHits # MCHits or WaveformMCHits
+DirectParent_MCHit_fill 0 # ancestry of each MC hit (DirectParent_*)
+MCHitLineage_fill 0 # the same ancestry aligned with hitT (hitLineage*)
+WaveformTruth_fill 0 # true charge behind each waveform hit (needs MCHitStore WaveformMCHits)
 TankCluster_fill 1
 cluster_TankHitInfo_fill 1
 MRDHitInfo_fill 1
