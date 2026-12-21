@@ -40,6 +40,8 @@ bool EventSelector::Initialise(std::string configfile, DataModel &data){
   m_variables.Get("RecoPMTVolCut", fRecoPMTVolCut);
   m_variables.Get("PMTMRDCoincCut",fPMTMRDCoincCut);
   m_variables.Get("PMTMRDOffset",fPMTMRDOffset);
+  pmtmrd_coinc_min = fPMTMRDOffset - 50;
+  pmtmrd_coinc_max = fPMTMRDOffset + 50;
   m_variables.Get("NoVeto",fNoVetoCut);
   m_variables.Get("Veto",fVetoCut);
   m_variables.Get("ThroughGoing",fThroughGoing);
